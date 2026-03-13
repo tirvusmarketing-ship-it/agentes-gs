@@ -1,0 +1,31 @@
+{
+  "name": "@gsgroup/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc --noEmit",
+    "start": "tsx src/index.ts",
+    "lint": "eslint src --ext .ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fastify/cors": "^10.0.2",
+    "@gsgroup/ai": "workspace:*",
+    "@gsgroup/core": "workspace:*",
+    "@gsgroup/db": "workspace:*",
+    "@gsgroup/observability": "workspace:*",
+    "@gsgroup/shopify": "workspace:*",
+    "@gsgroup/schemas": "workspace:*",
+    "@gsgroup/workflows": "workspace:*",
+    "bullmq": "^5.44.4",
+    "dotenv": "^16.4.7",
+    "fastify": "^5.2.1",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.11",
+    "typescript": "^5.8.2"
+  }
+}

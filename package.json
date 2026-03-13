@@ -1,0 +1,39 @@
+{
+  "name": "agentes-ia",
+  "private": true,
+  "version": "0.1.0",
+  "description": "GS Group internal AI agents platform foundation for e-commerce operations.",
+  "packageManager": "pnpm@10.6.2",
+  "engines": {
+    "node": ">=20.10.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev": "corepack pnpm --parallel --stream --no-bail --filter @gsgroup/dashboard --filter @gsgroup/api --filter @gsgroup/worker run dev",
+    "build": "corepack pnpm -r run build",
+    "lint": "corepack pnpm -r run lint",
+    "typecheck": "corepack pnpm -r run typecheck",
+    "dev:turbo": "turbo run dev --parallel",
+    "build:turbo": "turbo run build",
+    "lint:turbo": "turbo run lint",
+    "typecheck:turbo": "turbo run typecheck",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "infra:up": "docker compose up -d",
+    "infra:down": "docker compose down",
+    "db:generate": "node ./scripts/with-root-env.mjs corepack pnpm --filter @gsgroup/db db:generate",
+    "db:migrate": "node ./scripts/with-root-env.mjs corepack pnpm --filter @gsgroup/db db:migrate",
+    "db:push": "node ./scripts/with-root-env.mjs corepack pnpm --filter @gsgroup/db db:push",
+    "db:seed": "node ./scripts/with-root-env.mjs corepack pnpm --filter @gsgroup/db db:seed"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.11",
+    "@typescript-eslint/eslint-plugin": "^8.26.1",
+    "@typescript-eslint/parser": "^8.26.1",
+    "eslint": "^8.57.1",
+    "prettier": "^3.5.3",
+    "tsx": "^4.19.3",
+    "turbo": "^2.4.4",
+    "typescript": "^5.8.2"
+  }
+}

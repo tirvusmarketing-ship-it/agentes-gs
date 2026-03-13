@@ -1,0 +1,672 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  OPERATOR
+  REVIEWER
+}
+
+enum ProjectStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum StorePlatform {
+  SHOPIFY
+}
+
+enum StoreStatus {
+  DRAFT
+  CONFIGURING
+  READY_FOR_REVIEW
+  APPROVED
+  LIVE
+  FAILED
+}
+
+enum TemplateType {
+  INTERNAL
+  EXTERNAL
+}
+
+enum MissionType {
+  STORE_CREATION
+  STORE_SETUP
+  OPPORTUNITY_MINING
+  AD_PERFORMANCE_ANALYSIS
+  BUDGET_OPTIMIZATION
+  FINANCIAL_REVIEW
+  POST_SALES_REVIEW
+  OPERATION_SUPPORT
+}
+
+enum MissionStatus {
+  QUEUED
+  RUNNING
+  WAITING_REVIEW
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum MissionHandoffStatus {
+  READY
+  APPROVAL_REQUIRED
+  AUTO_ROUTED
+  CONSUMED
+  REJECTED
+  BLOCKED
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  WAITING_REVIEW
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum JobPriority {
+  LOW
+  NORMAL
+  HIGH
+  CRITICAL
+}
+
+enum StepStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  SKIPPED
+}
+
+enum AgentRoleType {
+  EXECUTIVE
+  MANAGER
+  SPECIALIST
+}
+
+enum AgentTeam {
+  EXECUTIVE
+  CREATION
+  OPPORTUNITIES
+  PAID_MEDIA
+  FINANCE
+  POST_SALES
+}
+
+enum AgentRunStatus {
+  STARTED
+  COMPLETED
+  FAILED
+}
+
+enum IntegrationProvider {
+  SHOPIFY
+  OPENAI
+  INTERNAL_AUTH
+}
+
+enum IntegrationStatus {
+  DISCONNECTED
+  CONNECTED
+  ERROR
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum PageType {
+  HOME
+  COLLECTION
+  PRODUCT
+  CONTENT
+  LEGAL
+  CUSTOM
+}
+
+enum ContentSource {
+  PRESET
+  REFERENCE
+  IMPORTED
+  MANUAL
+}
+
+enum PageStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum ProductSource {
+  REFERENCE
+  INTERNAL_CATALOG
+  MANUAL
+}
+
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+model User {
+  id                 String          @id @default(cuid())
+  email              String          @unique
+  name               String?
+  role               UserRole        @default(OPERATOR)
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  ownedProjects      Project[]       @relation("ProjectOwner")
+  createdStores      Store[]         @relation("StoreCreator")
+  createdTemplates   StoreTemplate[] @relation("TemplateCreator")
+  requestedMissions  Mission[]       @relation("MissionRequester")
+  requestedApprovals Approval[]      @relation("ApprovalRequester")
+  approvedApprovals  Approval[]      @relation("ApprovalApprover")
+  auditLogs          AuditLog[]      @relation("AuditActor")
+
+  @@map("users")
+}
+
+model TeamDefinition {
+  code                 String           @id
+  displayName          String
+  department           AgentTeam
+  parentTeamCode       String?
+  managerAgentCode     String?          @unique
+  description          String
+  isActive             Boolean          @default(true)
+  isOperational        Boolean          @default(false)
+  capabilities         Json?
+  supportedMissionTypes Json?
+  metadata             Json?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+  parentTeam           TeamDefinition?  @relation("TeamHierarchy", fields: [parentTeamCode], references: [code], onDelete: SetNull)
+  childTeams           TeamDefinition[] @relation("TeamHierarchy")
+  managerAgent         AgentDefinition? @relation("TeamManager", fields: [managerAgentCode], references: [code], onDelete: SetNull)
+  agents               AgentDefinition[]
+  missions             Mission[]
+  jobs                 Job[]
+  agentRuns            AgentRun[]
+
+  @@index([department, isActive])
+  @@index([parentTeamCode])
+  @@map("team_definitions")
+}
+
+model AgentDefinition {
+  code               String           @id
+  displayName        String
+  role               AgentRoleType
+  team               AgentTeam
+  teamCode           String?
+  description        String
+  reportsToCode      String?
+  isActive           Boolean          @default(true)
+  capabilities       Json?
+  supportedMissionTypes Json?
+  metadata           Json?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  reportsTo          AgentDefinition? @relation("AgentHierarchy", fields: [reportsToCode], references: [code], onDelete: SetNull)
+  teamDefinition     TeamDefinition?  @relation(fields: [teamCode], references: [code], onDelete: SetNull)
+  directReports      AgentDefinition[] @relation("AgentHierarchy")
+  managedTeam        TeamDefinition?  @relation("TeamManager")
+  executiveMissions  Mission[]        @relation("MissionExecutive")
+  managedMissions    Mission[]        @relation("MissionManager")
+  assignedMissions   Mission[]        @relation("MissionAssigned")
+  supervisedJobs     Job[]            @relation("JobSupervisor")
+  delegatedJobs      Job[]            @relation("JobDelegator")
+  assignedJobs       Job[]            @relation("JobAssignee")
+  supervisedAgentRuns AgentRun[]      @relation("AgentRunSupervisor")
+  delegatedAgentRuns AgentRun[]       @relation("AgentRunDelegator")
+  assignedAgentRuns  AgentRun[]       @relation("AgentRunAssignee")
+
+  @@index([role, team, isActive])
+  @@index([teamCode, role, isActive])
+  @@index([reportsToCode])
+  @@map("agent_definitions")
+}
+
+model Project {
+  id           String        @id @default(cuid())
+  name         String
+  slug         String        @unique
+  description  String?
+  market       String?
+  language     String?
+  status       ProjectStatus @default(ACTIVE)
+  ownerId      String
+  owner        User          @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  stores       Store[]
+  missions     Mission[]
+  jobs         Job[]
+  agentRuns    AgentRun[]
+  integrations Integration[]
+  approvals    Approval[]
+  auditLogs    AuditLog[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([ownerId, status])
+  @@map("projects")
+}
+
+model Store {
+  id              String         @id @default(cuid())
+  projectId       String
+  templateId      String?
+  createdById     String?
+  name            String
+  brandName       String?
+  market          String?
+  language        String?
+  currency        String?        @default("USD")
+  slug            String
+  platform        StorePlatform  @default(SHOPIFY)
+  externalStoreId String?
+  domain          String?
+  status          StoreStatus    @default(DRAFT)
+  operationalPreset Json?
+  visualBlueprint Json?
+  qualityAssessment Json?
+  project         Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  template        StoreTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  creator         User?          @relation("StoreCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  missions        Mission[]
+  jobs            Job[]
+  agentRuns       AgentRun[]
+  integrations    Integration[]
+  approvals       Approval[]
+  pages           Page[]
+  menus           Menu[]
+  products        Product[]
+  auditLogs       AuditLog[]
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@unique([projectId, slug])
+  @@index([projectId, status])
+  @@map("stores")
+}
+
+model StoreTemplate {
+  id                String       @id @default(cuid())
+  name              String
+  slug              String       @unique
+  type              TemplateType @default(INTERNAL)
+  referenceUrl      String?
+  visualBlueprint   Json?
+  operationalPreset Json?
+  createdById       String?
+  creator           User?        @relation("TemplateCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  stores            Store[]
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  @@map("store_templates")
+}
+
+model Mission {
+  id                 String          @id @default(cuid())
+  parentMissionId    String?
+  type               MissionType
+  teamCode           String?
+  status             MissionStatus   @default(QUEUED)
+  confidenceScore    Float?
+  qualityScore       Float?
+  escalationRequired Boolean         @default(false)
+  humanReviewRequired Boolean        @default(false)
+  title              String
+  summary            String?
+  requestedById      String?
+  executiveAgentCode String
+  managerAgentCode   String
+  assignedAgentCode  String
+  projectId          String?
+  storeId            String?
+  context            Json
+  evaluation         Json?
+  result             Json?
+  errorMessage       String?
+  queuedAt           DateTime        @default(now())
+  startedAt          DateTime?
+  waitingReviewAt    DateTime?
+  cancelledAt        DateTime?
+  finishedAt         DateTime?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  parentMission      Mission?        @relation("MissionHierarchy", fields: [parentMissionId], references: [id], onDelete: SetNull)
+  childMissions      Mission[]       @relation("MissionHierarchy")
+  requester          User?           @relation("MissionRequester", fields: [requestedById], references: [id], onDelete: SetNull)
+  executiveAgent     AgentDefinition @relation("MissionExecutive", fields: [executiveAgentCode], references: [code], onDelete: Restrict)
+  managerAgent       AgentDefinition @relation("MissionManager", fields: [managerAgentCode], references: [code], onDelete: Restrict)
+  assignedAgent      AgentDefinition @relation("MissionAssigned", fields: [assignedAgentCode], references: [code], onDelete: Restrict)
+  team               TeamDefinition? @relation(fields: [teamCode], references: [code], onDelete: SetNull)
+  project            Project?        @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  store              Store?          @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  jobs               Job[]
+  agentRuns          AgentRun[]
+  outgoingHandoffs   MissionHandoff[] @relation("MissionHandoffSource")
+  incomingHandoffs   MissionHandoff[] @relation("MissionHandoffTarget")
+  approvals          Approval[]
+  auditLogs          AuditLog[]
+
+  @@index([status, type])
+  @@index([teamCode, status])
+  @@index([managerAgentCode, status])
+  @@index([assignedAgentCode, status])
+  @@index([projectId, status])
+  @@index([storeId, status])
+  @@map("missions")
+}
+
+model Job {
+  id                   String          @id @default(cuid())
+  missionId            String?
+  teamCode             String?
+  projectId            String?
+  storeId              String?
+  requestedByUserId    String?
+  agentName            String          @default("caio")
+  delegatedByAgentCode String?
+  assignedToAgentCode  String?
+  supervisedByAgentCode String?
+  mode                 String
+  workflowKey          String
+  queueName            String
+  queueJobId           String?
+  status               JobStatus       @default(QUEUED)
+  priority             JobPriority     @default(NORMAL)
+  maxAttempts          Int             @default(3)
+  attemptCount         Int             @default(0)
+  payload              Json
+  result               Json?
+  errorMessage         String?
+  queuedAt             DateTime        @default(now())
+  startedAt            DateTime?
+  waitingReviewAt      DateTime?
+  cancelledAt          DateTime?
+  finishedAt           DateTime?
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+  mission              Mission?        @relation(fields: [missionId], references: [id], onDelete: SetNull)
+  team                 TeamDefinition? @relation(fields: [teamCode], references: [code], onDelete: SetNull)
+  project              Project?        @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  store                Store?          @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  delegatedByAgent     AgentDefinition? @relation("JobDelegator", fields: [delegatedByAgentCode], references: [code], onDelete: SetNull)
+  assignedToAgent      AgentDefinition? @relation("JobAssignee", fields: [assignedToAgentCode], references: [code], onDelete: SetNull)
+  supervisedByAgent    AgentDefinition? @relation("JobSupervisor", fields: [supervisedByAgentCode], references: [code], onDelete: SetNull)
+  steps                JobStep[]
+  agentRuns            AgentRun[]
+  sourceHandoffs       MissionHandoff[]
+  approvals            Approval[]
+  auditLogs            AuditLog[]
+
+  @@index([missionId, status])
+  @@index([teamCode, status])
+  @@index([projectId, status])
+  @@index([storeId, status])
+  @@index([status, agentName, mode])
+  @@index([assignedToAgentCode, status])
+  @@unique([queueName, queueJobId])
+  @@map("jobs")
+}
+
+model JobStep {
+  id           String     @id @default(cuid())
+  jobId        String
+  sequence     Int
+  stepKey      String
+  stepName     String
+  status       StepStatus @default(PENDING)
+  attempt      Int        @default(0)
+  input        Json?
+  output       Json?
+  errorMessage String?
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  job          Job        @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId, status])
+  @@unique([jobId, stepKey, attempt])
+  @@map("job_steps")
+}
+
+model AgentRun {
+  id                   String          @id @default(cuid())
+  parentRunId          String?
+  missionId            String?
+  teamCode             String?
+  jobId                String?
+  projectId            String?
+  storeId              String?
+  attempt              Int             @default(1)
+  agentName            String
+  agentRole            AgentRoleType?
+  delegatedByAgentCode String?
+  assignedToAgentCode  String?
+  supervisedByAgentCode String?
+  agentVersion         String
+  mode                 String
+  status               AgentRunStatus  @default(STARTED)
+  confidenceScore      Float?
+  qualityScore         Float?
+  escalationRequired   Boolean         @default(false)
+  humanReviewRequired  Boolean         @default(false)
+  evaluation           Json?
+  inputSnapshot        Json
+  outputSnapshot       Json?
+  trace                Json?
+  errorMessage         String?
+  startedAt            DateTime        @default(now())
+  finishedAt           DateTime?
+  parentRun            AgentRun?       @relation("AgentRunHierarchy", fields: [parentRunId], references: [id], onDelete: SetNull)
+  childRuns            AgentRun[]      @relation("AgentRunHierarchy")
+  mission              Mission?        @relation(fields: [missionId], references: [id], onDelete: SetNull)
+  team                 TeamDefinition? @relation(fields: [teamCode], references: [code], onDelete: SetNull)
+  job                  Job?            @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  project              Project?        @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  store                Store?          @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  delegatedByAgent     AgentDefinition? @relation("AgentRunDelegator", fields: [delegatedByAgentCode], references: [code], onDelete: SetNull)
+  assignedToAgent      AgentDefinition? @relation("AgentRunAssignee", fields: [assignedToAgentCode], references: [code], onDelete: SetNull)
+  supervisedByAgent    AgentDefinition? @relation("AgentRunSupervisor", fields: [supervisedByAgentCode], references: [code], onDelete: SetNull)
+
+  @@index([parentRunId])
+  @@index([missionId, status])
+  @@index([teamCode, status])
+  @@index([jobId, status])
+  @@index([projectId, status])
+  @@index([storeId, status])
+  @@index([assignedToAgentCode, status])
+  @@map("agent_runs")
+}
+
+model Integration {
+  id                   String             @id @default(cuid())
+  projectId            String?
+  storeId              String?
+  provider             IntegrationProvider
+  status               IntegrationStatus  @default(DISCONNECTED)
+  credentialsEncrypted String?
+  config               Json?
+  metadata             Json?
+  lastSyncAt           DateTime?
+  project              Project?           @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  store                Store?             @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  @@unique([projectId, storeId, provider])
+  @@index([provider, status])
+  @@map("integrations")
+}
+
+model Approval {
+  id            String         @id @default(cuid())
+  missionId     String?
+  handoffId     String?
+  projectId     String?
+  storeId       String?
+  jobId         String?
+  requestedById String
+  approvedById  String?
+  status        ApprovalStatus @default(PENDING)
+  gateKey       String?
+  reason        String?
+  decisionNote  String?
+  metadata      Json?
+  requestedAt   DateTime       @default(now())
+  decidedAt     DateTime?
+  mission       Mission?       @relation(fields: [missionId], references: [id], onDelete: SetNull)
+  handoff       MissionHandoff? @relation(fields: [handoffId], references: [id], onDelete: SetNull)
+  project       Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  store         Store?         @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  job           Job?           @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  requester     User           @relation("ApprovalRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  approver      User?          @relation("ApprovalApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+
+  @@index([missionId, status])
+  @@index([handoffId, status])
+  @@index([jobId, status])
+  @@index([projectId, status])
+  @@index([storeId, status])
+  @@map("approvals")
+}
+
+model MissionHandoff {
+  id                    String               @id @default(cuid())
+  sourceMissionId       String
+  sourceJobId           String?
+  targetMissionId       String?
+  sourceTeamCode        String
+  targetTeamCode        String
+  status                MissionHandoffStatus @default(READY)
+  handoffType           String
+  createdByAgentCode    String
+  targetManagerAgentCode String?
+  confidenceScore       Float?
+  qualityScore          Float?
+  opportunityScore      Float?
+  escalationRequired    Boolean              @default(false)
+  humanReviewRequired   Boolean              @default(false)
+  summary               String?
+  approvalReason        String?
+  rejectionReason       String?
+  payload               Json
+  consumedAt            DateTime?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  sourceMission         Mission              @relation("MissionHandoffSource", fields: [sourceMissionId], references: [id], onDelete: Cascade)
+  sourceJob             Job?                 @relation(fields: [sourceJobId], references: [id], onDelete: SetNull)
+  targetMission         Mission?             @relation("MissionHandoffTarget", fields: [targetMissionId], references: [id], onDelete: SetNull)
+  approvals             Approval[]
+
+  @@index([sourceMissionId, status])
+  @@index([targetMissionId, status])
+  @@index([sourceTeamCode, targetTeamCode, status])
+  @@index([createdByAgentCode, status])
+  @@map("mission_handoffs")
+}
+
+model AuditLog {
+  id          String    @id @default(cuid())
+  missionId   String?
+  projectId   String?
+  storeId     String?
+  jobId       String?
+  actorUserId String?
+  actorType   String
+  action      String
+  entityType  String
+  entityId    String
+  before      Json?
+  after       Json?
+  metadata    Json?
+  createdAt   DateTime  @default(now())
+  mission     Mission?  @relation(fields: [missionId], references: [id], onDelete: SetNull)
+  project     Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  store       Store?    @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  job         Job?      @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  actor       User?     @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([missionId, createdAt])
+  @@index([projectId, createdAt])
+  @@index([storeId, createdAt])
+  @@map("audit_logs")
+}
+
+model Page {
+  id             String        @id @default(cuid())
+  storeId        String
+  externalPageId String?
+  slug           String
+  title          String
+  pageType       PageType
+  source         ContentSource @default(PRESET)
+  status         PageStatus    @default(DRAFT)
+  content        Json?
+  isPublished    Boolean       @default(false)
+  publishedAt    DateTime?
+  store          Store         @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@unique([storeId, slug])
+  @@index([storeId, status])
+  @@map("pages")
+}
+
+model Menu {
+  id             String        @id @default(cuid())
+  storeId        String
+  externalMenuId String?
+  name           String
+  location       String
+  source         ContentSource @default(PRESET)
+  structure      Json
+  store          Store         @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@unique([storeId, location])
+  @@map("menus")
+}
+
+model Product {
+  id                 String        @id @default(cuid())
+  storeId            String
+  externalProductId  String?
+  source             ProductSource
+  referenceProductId String?
+  title              String
+  handle             String
+  status             ProductStatus @default(DRAFT)
+  sku                String?
+  price              Decimal?      @db.Decimal(10, 2)
+  currency           String        @default("USD")
+  payload            Json?
+  store              Store         @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  @@unique([storeId, handle])
+  @@index([storeId, status])
+  @@map("products")
+}

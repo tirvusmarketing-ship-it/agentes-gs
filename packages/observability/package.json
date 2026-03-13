@@ -1,0 +1,18 @@
+{
+  "name": "@gsgroup/observability",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "lint": "eslint src --ext .ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@gsgroup/core": "workspace:*",
+    "@sentry/node": "^9.6.0",
+    "pino": "^9.6.0"
+  }
+}
